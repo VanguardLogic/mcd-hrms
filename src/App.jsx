@@ -315,7 +315,6 @@ function App() {
   }
 
   const tabs = getTabs();
-  const quickTabs = tabs.filter((t) => !t.children).slice(0, 4);
 
   const NavItem = ({ tab }) => {
     const [isOpen, setIsOpen] = useState(false);
@@ -419,24 +418,24 @@ function App() {
   };
 
   return (
-    <div className="min-vh-100 d-flex flex-column" style={{ backgroundColor: THEME.bg, paddingBottom: "72px" }}>
+    <div className="min-vh-100 d-flex flex-column" style={{ backgroundColor: THEME.bg }}>
       {/* Mobile Top Bar */}
       <nav className="navbar navbar-dark shadow-sm sticky-top d-md-none mcd-mobile-header">
-        <div className="container-fluid px-3">
+        <div className="container-fluid px-3 d-flex align-items-center justify-content-between flex-nowrap gap-2">
           <button
             type="button"
-            className="btn btn-link text-white p-1"
+            className="btn btn-link text-white p-1 flex-shrink-0"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label="Open menu"
           >
             <Menu size={20} strokeWidth={1.75} />
           </button>
-          <span className="navbar-brand mb-0 fw-semibold fs-6 text-truncate">
-            MCD Accountability
+          <span className="navbar-brand mb-0 me-0 fw-semibold fs-6 text-truncate min-w-0">
+            MCD Workforce Accountability
           </span>
           <button
             type="button"
-            className="btn btn-sm btn-outline-light border-0 p-1"
+            className="btn btn-sm btn-outline-light border-0 p-1 flex-shrink-0"
             onClick={handleLogout}
             aria-label="Sign out"
           >
@@ -580,36 +579,6 @@ function App() {
       <footer className="text-center py-4 text-muted small mt-auto border-top">
         <p className="mb-0">© {new Date().getFullYear()} Municipal Corporation of Delhi</p>
       </footer>
-
-      {/* Mobile Bottom Bar */}
-      <div className="fixed-bottom d-md-none mcd-mobile-bottom-bar">
-        <div className="d-flex justify-content-around py-1">
-          {quickTabs.map((tab) => {
-            const TabIcon = tab.Icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                className="btn btn-link text-decoration-none flex-fill py-2 px-1"
-                onClick={() => switchTab(tab.id)}
-                style={{
-                  color: isActive ? THEME.primary : "#6b7280",
-                  borderTop: isActive ? `2px solid ${THEME.primary}` : "2px solid transparent",
-                  borderRadius: 0,
-                }}
-              >
-                <div className="d-flex flex-column align-items-center gap-1">
-                  <TabIcon size={17} strokeWidth={1.75} />
-                  <span style={{ fontSize: "0.7rem", fontWeight: isActive ? 600 : 400 }}>
-                    {tab.label}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
     </div>
   );
 }

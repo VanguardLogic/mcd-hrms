@@ -143,31 +143,31 @@ function Dashboard({ role, user, setTab }) {
         <div className="row g-4 mb-4">
           <div className="col-lg-8">
             <div className="row g-3">
-              <div className="col-sm-6">
+              <div className="col-6">
                 <div className="card h-100 rounded-4 bg-white">
-                  <div className="card-body p-4 d-flex flex-column justify-content-between">
+                  <div className="card-body p-3 p-sm-4 d-flex flex-column justify-content-between">
                     <div className="d-flex justify-content-between align-items-center mb-2">
                       <span className="text-muted small fw-medium">Workforce</span>
-                      <Users size={18} strokeWidth={1.75} className="text-muted" />
+                      <Users size={17} strokeWidth={1.75} className="text-muted" />
                     </div>
-                    <h2 className="display-5 fw-semibold text-dark mb-2 tabular-nums">{stats.total}</h2>
-                    <div className="small text-success fw-medium">System active</div>
+                    <h2 className="h1 fw-semibold text-dark mb-1 tabular-nums">{stats.total}</h2>
+                    <div className="small text-success fw-medium">Active</div>
                   </div>
                 </div>
               </div>
 
-              <div className="col-sm-6">
+              <div className="col-6">
                 <div className="card h-100 rounded-4 bg-white">
-                  <div className="card-body p-4 d-flex flex-column justify-content-between">
+                  <div className="card-body p-3 p-sm-4 d-flex flex-column justify-content-between">
                     <div className="d-flex justify-content-between align-items-center mb-2">
                       <span className="text-muted small fw-medium">Departments</span>
-                      <Briefcase size={18} strokeWidth={1.75} className="text-muted" />
+                      <Briefcase size={17} strokeWidth={1.75} className="text-muted" />
                     </div>
-                    <h2 className="display-5 fw-semibold text-dark mb-2 tabular-nums">
+                    <h2 className="h1 fw-semibold text-dark mb-1 tabular-nums">
                       {deptEntries.length}
                     </h2>
-                    <div className="small text-muted">
-                      Largest: <span className="fw-semibold text-dark">{topDept}</span>
+                    <div className="small text-muted text-truncate">
+                      Top: <span className="fw-semibold text-dark">{topDept}</span>
                     </div>
                   </div>
                 </div>

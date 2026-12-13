@@ -49,7 +49,7 @@ Use the pre-configured demo accounts to test each role:
 
 | Role | Name | Department | Emp ID | Email | Password |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Administrator** | Main Admin | Admin | — | `admin@mcd.in` | `12345678` |
+| **Administrator** | Main Admin | Admin | `-` | `admin@mcd.in` | `12345678` |
 | **HR Manager** | Sonia Sharma | HR | `MCD002` | `sonia@mcd.in` | `demo123` |
 | **Employee** | Raj Kumar | IT | `MCD001` | `raj@mcd.in` | `demo123` |
 | **Employee** | Amit Singh | Finance | `MCD003` | `amit@mcd.in` | `demo123` |
@@ -114,6 +114,6 @@ Open `http://localhost:5173` in your browser.
 
 ## Team
 
-- **Kuber Bassi** — Lead Developer (UI/UX, Firebase architecture, documentation)
-- **Smarth Sharma** — Frontend development and UI logic
-- **Akshara & Bhaskar** — QA, testing, and strategy
+- **Kuber Bassi** | Lead Developer (UI/UX, Firebase architecture, documentation)
+- **Smarth Sharma** | Frontend development and UI logic
+- **Akshara & Bhaskar** | QA, testing, and strategy
