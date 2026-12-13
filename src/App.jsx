@@ -1,5 +1,30 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import "bootstrap/dist/css/bootstrap.min.css";
+import {
+  LayoutDashboard,
+  Users,
+  CheckCircle2,
+  ClipboardList,
+  Briefcase,
+  Megaphone,
+  Inbox,
+  Wallet,
+  BarChart3,
+  MessageSquare,
+  ArrowLeftRight,
+  AlertTriangle,
+  CalendarDays,
+  CheckSquare,
+  Sliders,
+  FilePlus2,
+  History,
+  Settings as SettingsIcon,
+  Menu,
+  LogOut,
+  X,
+  ChevronDown,
+  Landmark,
+} from "lucide-react";
 import {
   login as firebaseLogin,
   logout as firebaseLogout,
@@ -21,7 +46,6 @@ import Applications from "./pages/Recruitment/Applications";
 import Careers from "./pages/Recruitment/Careers";
 import PublicComplaint from "./pages/PublicComplaint";
 
-// Leave Management
 import LeaveTypes from "./pages/LeaveTypes";
 import LeavesAdmin from "./pages/LeavesAdmin";
 import ApplyLeave from "./pages/ApplyLeave";
@@ -29,10 +53,8 @@ import MyLeaves from "./pages/MyLeaves";
 
 const THEME = {
   primary: "#1a237e",
-  secondary: "#ff9933",
-  success: "#138808",
-  bg: "#f8f9fa",
-  text: "#333333",
+  bg: "#f6f7f9",
+  text: "#111827",
 };
 
 function App() {
@@ -65,9 +87,12 @@ function App() {
     try {
       await firebaseLogin(email, password);
     } catch (error) {
-      // console.error("Login error:", error); // Suppress console error as requested
       let message = "Login failed. Please check your credentials.";
-      if (error.code === "auth/invalid-credential" || error.code === "auth/user-not-found" || error.code === "auth/wrong-password") {
+      if (
+        error.code === "auth/invalid-credential" ||
+        error.code === "auth/user-not-found" ||
+        error.code === "auth/wrong-password"
+      ) {
         message = "Invalid email or password.";
       } else if (error.code === "auth/too-many-requests") {
         message = "Too many failed attempts. Please try again later.";
@@ -84,87 +109,91 @@ function App() {
     }
   }
 
-  // --- Navigation Logic ---
-
   function getTabs() {
-    const tabs = [{ id: "dashboard", label: "Dashboard", icon: "🏠" }];
+    const tabs = [{ id: "dashboard", label: "Dashboard", Icon: LayoutDashboard }];
 
-    // Core HR Functions
     if (role === "admin" || role === "hr") {
-      tabs.push({ id: "employees", label: "Employees", icon: "👥" });
-      tabs.push({ id: "attendance", label: "Attendance", icon: "✓" });
+      tabs.push({ id: "employees", label: "Employees", Icon: Users });
+      tabs.push({ id: "attendance", label: "Attendance", Icon: CheckCircle2 });
     } else {
-      tabs.push({ id: "attendance", label: "My Attendance", icon: "✓" });
+      tabs.push({ id: "attendance", label: "Attendance", Icon: CheckCircle2 });
     }
 
-    tabs.push({ id: "tasks", label: role === "admin" ? "Assign Tasks" : "My Tasks", icon: "📝" });
+    tabs.push({
+      id: "tasks",
+      label: role === "admin" ? "Deployments" : "My Tasks",
+      Icon: ClipboardList,
+    });
 
-    // Group 1: Recruitment (Admin/HR)
     if (role === "admin" || role === "hr") {
       tabs.push({
         id: "recruitment",
         label: "Recruitment",
-        icon: "📢",
+        Icon: Megaphone,
         children: [
-          { id: "jobs", label: "Job Postings", icon: "📢" },
-          { id: "applications", label: "Applications", icon: "📥" }
-        ]
+          { id: "jobs", label: "Job Postings", Icon: Megaphone },
+          { id: "applications", label: "Applications", Icon: Inbox },
+        ],
       });
     }
 
-    // Group 2: Workforce / Personal (Payroll & Performance)
     if (role === "admin") {
       tabs.push({
         id: "workforce",
         label: "Workforce",
-        icon: "💼",
+        Icon: Briefcase,
         children: [
-          { id: "payroll", label: "Payroll", icon: "💰" },
-          { id: "performance", label: "Performance", icon: "📊" }
-        ]
+          { id: "payroll", label: "Payroll", Icon: Wallet },
+          { id: "performance", label: "Performance", Icon: BarChart3 },
+        ],
       });
     } else {
-      // For employees, keep them separate or group them as "My Records"
-      tabs.push({ id: "payroll", label: "My Salary", icon: "💰" });
-      tabs.push({ id: "performance", label: "My Performance", icon: "📊" });
+      tabs.push({ id: "payroll", label: "My Salary", Icon: Wallet });
+      tabs.push({ id: "performance", label: "Performance", Icon: BarChart3 });
     }
 
-    // Group 3: Requests & Grievances
     tabs.push({
       id: "requests",
       label: "Requests",
-      icon: "💬",
+      Icon: MessageSquare,
       children: [
-        { id: "transfers", label: role === "admin" ? "Transfers" : "Transfer Request", icon: "📋" },
-        { id: "grievances", label: role === "admin" ? "Grievances" : "Submit Complaint", icon: "⚠️" }
-      ]
+        {
+          id: "transfers",
+          label: role === "admin" ? "Transfers" : "Transfer Request",
+          Icon: ArrowLeftRight,
+        },
+        {
+          id: "grievances",
+          label: role === "admin" ? "Grievances" : "Submit Complaint",
+          Icon: AlertTriangle,
+        },
+      ],
     });
 
-    // Group 4: Leave Management
     if (role === "admin") {
       tabs.push({
         id: "leaves",
         label: "Leaves",
-        icon: "🏖️",
+        Icon: CalendarDays,
         children: [
-          { id: "leaves_admin", label: "Manage Requests", icon: "✅" },
-          { id: "leave_types", label: "Leave Config", icon: "⚙️" }
-        ]
+          { id: "leaves_admin", label: "Manage Requests", Icon: CheckSquare },
+          { id: "leave_types", label: "Leave Config", Icon: Sliders },
+        ],
       });
     } else {
       tabs.push({
         id: "leaves",
         label: "Leaves",
-        icon: "🏖️",
+        Icon: CalendarDays,
         children: [
-          { id: "apply_leave", label: "Apply for Leave", icon: "✍️" },
-          { id: "my_leaves", label: "My History", icon: "📅" }
-        ]
+          { id: "apply_leave", label: "Apply for Leave", Icon: FilePlus2 },
+          { id: "my_leaves", label: "My History", Icon: History },
+        ],
       });
     }
 
     if (role === "admin") {
-      tabs.push({ id: "settings", label: "Settings", icon: "⚙️" });
+      tabs.push({ id: "settings", label: "Settings", Icon: SettingsIcon });
     }
 
     return tabs;
@@ -177,28 +206,42 @@ function App() {
 
   function renderPage() {
     switch (activeTab) {
-      case "dashboard": return <Dashboard role={role} user={user} setTab={setActiveTab} />;
-      case "employees": return <Employees role={role} user={user} />;
-      case "attendance": return <Attendance role={role} user={user} />;
-      case "tasks": return <Tasks role={role} user={user} />;
-      case "payroll": return <Payroll role={role} user={user} />;
-      case "transfers": return <Transfers role={role} user={user} />;
-      case "performance": return <Performance role={role} user={user} />;
-      case "grievances": return <Grievances role={role} user={user} />;
-      case "settings": return <Settings />;
-      case "jobs": return <JobPostings />;
-      case "applications": return <Applications />;
-      // Leave Management
-      case "leaves_admin": return <LeavesAdmin />;
-      case "leave_types": return <LeaveTypes />;
-      case "apply_leave": return <ApplyLeave setTab={setActiveTab} />;
-      case "my_leaves": return <MyLeaves />;
-      default: return <Dashboard role={role} user={user} setTab={setActiveTab} />;
+      case "dashboard":
+        return <Dashboard role={role} user={user} setTab={setActiveTab} />;
+      case "employees":
+        return <Employees role={role} user={user} />;
+      case "attendance":
+        return <Attendance role={role} user={user} />;
+      case "tasks":
+        return <Tasks role={role} user={user} />;
+      case "payroll":
+        return <Payroll role={role} user={user} />;
+      case "transfers":
+        return <Transfers role={role} user={user} />;
+      case "performance":
+        return <Performance role={role} user={user} />;
+      case "grievances":
+        return <Grievances role={role} user={user} />;
+      case "settings":
+        return <Settings />;
+      case "jobs":
+        return <JobPostings />;
+      case "applications":
+        return <Applications />;
+      case "leaves_admin":
+        return <LeavesAdmin />;
+      case "leave_types":
+        return <LeaveTypes />;
+      case "apply_leave":
+        return <ApplyLeave setTab={setActiveTab} />;
+      case "my_leaves":
+        return <MyLeaves />;
+      default:
+        return <Dashboard role={role} user={user} setTab={setActiveTab} />;
     }
   }
 
-  // Helper to check if a group is active
-  const isGroupActive = (tab) => tab.children?.some(child => child.id === activeTab);
+  const isGroupActive = (tab) => tab.children?.some((child) => child.id === activeTab);
 
   if (showCareers) {
     return <Careers onBack={() => setShowCareers(false)} />;
@@ -210,105 +253,148 @@ function App() {
 
   if (!isLoggedIn) {
     return (
-      <div className="min-vh-100 d-flex align-items-center justify-content-center" style={{ background: `linear-gradient(135deg, ${THEME.primary} 0%, #283593 100%)` }}>
-        {/* Login Form Code (Unchanged) */}
-        <div className="container">
-          <div className="row justify-content-center">
-            <div className="col-11 col-sm-10 col-md-8 col-lg-5">
-              <div className="card border-0 shadow-lg rounded-4 overflow-hidden">
-                <div className="card-body p-4 p-md-5">
-                  <div className="text-center mb-4">
-                    <div className="bg-primary text-white rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style={{ width: "60px", height: "60px", fontSize: "1.5rem" }}>M</div>
-                    <h4 className="fw-bold mb-1">MCD Workforce Accountability</h4>
-                    <p className="text-muted small mb-0">Municipal Corporation of Delhi</p>
-                  </div>
-                  <form onSubmit={handleLogin}>
-                    <div className="mb-3">
-                      <label className="form-label small fw-bold text-muted">Email</label>
-                      <input type="email" name="email" className="form-control form-control-lg" placeholder="Enter your email" required />
-                    </div>
-                    <div className="mb-4">
-                      <label className="form-label small fw-bold text-muted">Password</label>
-                      <input type="password" name="password" className="form-control form-control-lg" placeholder="Enter password" required />
-                    </div>
-                    <button type="submit" className="btn btn-primary btn-lg w-100 fw-bold">Sign In</button>
-                    <div className="text-center mt-3">
-                      <button type="button" className="btn btn-link text-decoration-none" onClick={() => setShowCareers(true)}>
-                        Looking for a job? View Careers
-                      </button>
-                    </div>
-                    <div className="text-center mt-2">
-                      <button type="button" className="btn btn-sm btn-outline-danger border-0" onClick={() => setShowPublicComplaint(true)}>
-                        ⚠️ Report an Issue / Complaint
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              </div>
+      <div className="mcd-login-page">
+        <div className="mcd-login-card p-4 p-md-5">
+          <div className="text-center mb-4">
+            <div className="mcd-crest mb-3">
+              <Landmark size={22} strokeWidth={1.75} />
             </div>
+            <h4 className="fw-semibold mb-1">MCD Workforce Accountability</h4>
+            <p className="text-muted small mb-0">Municipal Corporation of Delhi</p>
           </div>
+          <form onSubmit={handleLogin}>
+            <div className="mb-3">
+              <label className="form-label small fw-medium text-secondary">Email</label>
+              <input
+                type="email"
+                name="email"
+                className="form-control"
+                placeholder="name@mcd.in"
+                required
+              />
+            </div>
+            <div className="mb-4">
+              <label className="form-label small fw-medium text-secondary">Password</label>
+              <input
+                type="password"
+                name="password"
+                className="form-control"
+                placeholder="Enter password"
+                required
+              />
+            </div>
+            <button
+              type="submit"
+              className="btn w-100 fw-medium text-white py-2"
+              style={{ backgroundColor: THEME.primary }}
+            >
+              Sign in
+            </button>
+            <div className="d-flex flex-column align-items-center gap-2 mt-3 pt-3 border-top">
+              <button
+                type="button"
+                className="btn btn-link btn-sm text-decoration-none d-inline-flex align-items-center gap-2"
+                onClick={() => setShowCareers(true)}
+              >
+                <Briefcase size={15} strokeWidth={1.75} />
+                <span>View open positions</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-link btn-sm text-danger text-decoration-none d-inline-flex align-items-center gap-2"
+                onClick={() => setShowPublicComplaint(true)}
+              >
+                <AlertTriangle size={15} strokeWidth={1.75} />
+                <span>Report an issue or complaint</span>
+              </button>
+            </div>
+          </form>
         </div>
       </div>
     );
   }
 
   const tabs = getTabs();
+  const quickTabs = tabs.filter((t) => !t.children).slice(0, 4);
 
-  // Desktop Dropdown Component
   const NavItem = ({ tab }) => {
     const [isOpen, setIsOpen] = useState(false);
+    const timeoutRef = useRef(null);
+    const containerRef = useRef(null);
     const isActive = activeTab === tab.id || isGroupActive(tab);
-    let timeoutId;
+    const TabIcon = tab.Icon;
+
+    useEffect(() => {
+      const handleClickOutside = (e) => {
+        if (containerRef.current && !containerRef.current.contains(e.target)) {
+          setIsOpen(false);
+        }
+      };
+      document.addEventListener("mousedown", handleClickOutside);
+      return () => {
+        document.removeEventListener("mousedown", handleClickOutside);
+        if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      };
+    }, []);
 
     const handleMouseEnter = () => {
-      if (timeoutId) clearTimeout(timeoutId);
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
       setIsOpen(true);
     };
 
     const handleMouseLeave = () => {
-      timeoutId = setTimeout(() => {
-        setIsOpen(false);
-      }, 300); // 300ms delay
+      timeoutRef.current = setTimeout(() => setIsOpen(false), 180);
     };
 
     if (tab.children) {
       return (
         <div
+          ref={containerRef}
           className="position-relative d-inline-block"
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
         >
           <button
-            className={`btn px-4 py-2 rounded-pill fw-medium border-0 d-flex align-items-center gap-2 ${isActive ? "text-white shadow-sm" : "text-muted"}`}
+            type="button"
+            className={`btn btn-sm px-3 py-2 rounded-3 fw-medium border-0 d-inline-flex align-items-center gap-2 ${
+              isActive ? "text-white" : "text-secondary"
+            }`}
             style={{
-              backgroundColor: isActive ? THEME.primary : "#f1f3f5",
-              transition: "all 0.2s ease"
+              backgroundColor: isActive ? THEME.primary : "transparent",
             }}
+            onClick={() => setIsOpen((prev) => !prev)}
           >
-            {tab.label} <small>▼</small>
+            <TabIcon size={16} strokeWidth={1.75} />
+            <span>{tab.label}</span>
+            <ChevronDown size={14} strokeWidth={1.75} />
           </button>
           {isOpen && (
-            <div
-              className="position-absolute start-0 mt-1 bg-white shadow-lg rounded-3 border overflow-hidden"
-              style={{ minWidth: "200px", zIndex: 1000 }}
-              onMouseEnter={handleMouseEnter}
-              onMouseLeave={handleMouseLeave}
-            >
-              {tab.children.map(child => (
-                <button
-                  key={child.id}
-                  className="dropdown-item p-3 d-flex align-items-center gap-2"
-                  onClick={() => switchTab(child.id)}
-                  style={{
-                    backgroundColor: activeTab === child.id ? "#f8f9fa" : "white",
-                    color: activeTab === child.id ? THEME.primary : "#333",
-                    fontWeight: activeTab === child.id ? "bold" : "normal"
-                  }}
-                >
-                  <span>{child.icon}</span>
-                  <span>{child.label}</span>
-                </button>
-              ))}
+            <div className="position-absolute start-0 mt-1 bg-white rounded-3 overflow-hidden mcd-dropdown-menu">
+              {tab.children.map((child) => {
+                const ChildIcon = child.Icon;
+                const childActive = activeTab === child.id;
+                return (
+                  <button
+                    key={child.id}
+                    type="button"
+                    className="dropdown-item px-3 py-2 d-flex align-items-center gap-2"
+                    onClick={() => {
+                      setIsOpen(false);
+                      switchTab(child.id);
+                    }}
+                    style={{
+                      backgroundColor: childActive ? "#eef2ff" : "white",
+                      color: childActive ? THEME.primary : THEME.text,
+                      fontWeight: childActive ? 600 : 400,
+                    }}
+                  >
+                    <span className="mcd-nav-icon">
+                      <ChildIcon size={16} strokeWidth={1.75} />
+                    </span>
+                    <span className="small">{child.label}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -317,37 +403,44 @@ function App() {
 
     return (
       <button
-        className={`btn px-4 py-2 rounded-pill fw-medium border-0 ${isActive ? "text-white shadow-sm" : "text-muted"}`}
+        type="button"
+        className={`btn btn-sm px-3 py-2 rounded-3 fw-medium border-0 d-inline-flex align-items-center gap-2 ${
+          isActive ? "text-white" : "text-secondary"
+        }`}
         style={{
-          backgroundColor: isActive ? THEME.primary : "#f1f3f5",
-          transition: "all 0.2s ease"
+          backgroundColor: isActive ? THEME.primary : "transparent",
         }}
         onClick={() => switchTab(tab.id)}
       >
-        {tab.label}
+        <TabIcon size={16} strokeWidth={1.75} />
+        <span>{tab.label}</span>
       </button>
     );
   };
 
   return (
-    <div className="min-vh-100 d-flex flex-column" style={{ backgroundColor: THEME.bg, paddingBottom: "80px" }}>
+    <div className="min-vh-100 d-flex flex-column" style={{ backgroundColor: THEME.bg, paddingBottom: "72px" }}>
       {/* Mobile Top Bar */}
-      <nav className="navbar navbar-dark shadow-sm sticky-top d-md-none" style={{ backgroundColor: THEME.primary }}>
+      <nav className="navbar navbar-dark shadow-sm sticky-top d-md-none mcd-mobile-header">
         <div className="container-fluid px-3">
-          <button className="btn btn-link text-white p-0" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
-            <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="3" y1="12" x2="21" y2="12"></line>
-              <line x1="3" y1="6" x2="21" y2="6"></line>
-              <line x1="3" y1="18" x2="21" y2="18"></line>
-            </svg>
+          <button
+            type="button"
+            className="btn btn-link text-white p-1"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-label="Open menu"
+          >
+            <Menu size={20} strokeWidth={1.75} />
           </button>
-          <span className="navbar-brand mb-0 fw-bold">MCD Workforce Accountability</span>
-          <button className="btn btn-sm btn-outline-light border-0" onClick={handleLogout}>
-            <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-              <polyline points="16 17 21 12 16 7"></polyline>
-              <line x1="21" y1="12" x2="9" y2="12"></line>
-            </svg>
+          <span className="navbar-brand mb-0 fw-semibold fs-6 text-truncate">
+            MCD Accountability
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-light border-0 p-1"
+            onClick={handleLogout}
+            aria-label="Sign out"
+          >
+            <LogOut size={18} strokeWidth={1.75} />
           </button>
         </div>
       </nav>
@@ -355,80 +448,124 @@ function App() {
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <>
-          <div className="position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-50 d-md-none" style={{ zIndex: 1040 }} onClick={() => setMobileMenuOpen(false)}></div>
-          <div className="position-fixed top-0 start-0 h-100 bg-white shadow-lg d-md-none" style={{ width: "280px", zIndex: 1050, overflowY: "auto" }}>
+          <div
+            className="position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-50 d-md-none"
+            style={{ zIndex: 1040 }}
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <div
+            className="position-fixed top-0 start-0 h-100 bg-white shadow-lg d-md-none"
+            style={{ width: "280px", zIndex: 1050, overflowY: "auto" }}
+          >
             <div className="p-4" style={{ backgroundColor: THEME.primary }}>
               <div className="d-flex justify-content-between align-items-center mb-3">
-                <h5 className="text-white mb-0 fw-bold">Menu</h5>
-                <button className="btn btn-link text-white p-0" onClick={() => setMobileMenuOpen(false)}>✕</button>
+                <span className="text-white fw-semibold">Navigation</span>
+                <button
+                  type="button"
+                  className="btn btn-link text-white p-0"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close menu"
+                >
+                  <X size={18} strokeWidth={1.75} />
+                </button>
               </div>
-              <div className="text-white-50 small">{user?.email}</div>
-              <div className="badge bg-white text-primary mt-2">{role === "admin" ? "ADMIN" : role === "hr" ? "HR" : "EMPLOYEE"}</div>
+              <div className="text-white-50 small text-truncate">{user?.email}</div>
+              <div className="badge bg-white text-primary mt-2">
+                {role === "admin" ? "Administrator" : role === "hr" ? "HR Manager" : "Employee"}
+              </div>
             </div>
             <div className="list-group list-group-flush">
-              {tabs.map((tab) => (
-                tab.children ? (
+              {tabs.map((tab) => {
+                const TabIcon = tab.Icon;
+                return tab.children ? (
                   <div key={tab.id} className="border-bottom">
-                    <div className="px-3 py-2 bg-light text-muted small fw-bold text-uppercase">{tab.label}</div>
-                    {tab.children.map(child => (
-                      <button
-                        key={child.id}
-                        className={`list-group-item list-group-item-action border-0 py-3 d-flex align-items-center ${activeTab === child.id ? "active" : ""}`}
-                        onClick={() => switchTab(child.id)}
-                      >
-                        <span className="me-3" style={{ fontSize: "1.2rem" }}>{child.icon}</span>
-                        <span className="fw-medium">{child.label}</span>
-                      </button>
-                    ))}
+                    <div className="px-3 py-2 bg-light text-muted small fw-semibold">{tab.label}</div>
+                    {tab.children.map((child) => {
+                      const ChildIcon = child.Icon;
+                      return (
+                        <button
+                          key={child.id}
+                          type="button"
+                          className={`list-group-item list-group-item-action border-0 py-3 d-flex align-items-center gap-3 ${
+                            activeTab === child.id ? "active" : ""
+                          }`}
+                          style={
+                            activeTab === child.id
+                              ? { backgroundColor: THEME.primary, color: "white" }
+                              : undefined
+                          }
+                          onClick={() => switchTab(child.id)}
+                        >
+                          <span className="mcd-nav-icon">
+                            <ChildIcon size={17} strokeWidth={1.75} />
+                          </span>
+                          <span className="fw-medium">{child.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 ) : (
                   <button
                     key={tab.id}
-                    className={`list-group-item list-group-item-action border-0 py-3 d-flex align-items-center ${activeTab === tab.id ? "active" : ""}`}
+                    type="button"
+                    className={`list-group-item list-group-item-action border-0 py-3 d-flex align-items-center gap-3 ${
+                      activeTab === tab.id ? "active" : ""
+                    }`}
                     onClick={() => switchTab(tab.id)}
-                    style={{ backgroundColor: activeTab === tab.id ? THEME.primary : "transparent", color: activeTab === tab.id ? "white" : THEME.text }}
+                    style={{
+                      backgroundColor: activeTab === tab.id ? THEME.primary : "transparent",
+                      color: activeTab === tab.id ? "white" : THEME.text,
+                    }}
                   >
-                    <span className="me-3" style={{ fontSize: "1.2rem" }}>{tab.icon}</span>
+                    <span className="mcd-nav-icon">
+                      <TabIcon size={17} strokeWidth={1.75} />
+                    </span>
                     <span className="fw-medium">{tab.label}</span>
                   </button>
-                )
-              ))}
+                );
+              })}
             </div>
           </div>
         </>
       )}
 
       {/* Desktop Top Bar */}
-      <nav className="navbar navbar-expand-lg navbar-dark shadow-sm py-3 d-none d-md-flex" style={{ backgroundColor: THEME.primary }}>
+      <nav className="navbar navbar-expand-lg navbar-dark py-3 d-none d-md-flex" style={{ backgroundColor: THEME.primary }}>
         <div className="container px-4">
-          <span className="navbar-brand d-flex align-items-center fw-bold">
-            <div className="bg-white text-primary rounded-circle d-flex align-items-center justify-content-center me-3" style={{ width: "35px", height: "35px" }}>
-              <span className="fw-bold" style={{ color: THEME.primary }}>M</span>
-            </div>
+          <span className="navbar-brand d-flex align-items-center gap-3 fw-semibold mb-0">
+            <span className="bg-white rounded-3 d-flex align-items-center justify-content-center" style={{ width: "34px", height: "34px", color: THEME.primary }}>
+              <Landmark size={18} strokeWidth={1.75} />
+            </span>
             <div>
-              <div style={{ lineHeight: "1", fontSize: "1.2rem" }}>MCD Workforce Accountability</div>
-              <div style={{ lineHeight: "1", fontSize: "0.65rem", opacity: 0.8, letterSpacing: "1px", textTransform: "uppercase" }}>Municipal Corporation of Delhi</div>
-            </div>
-          </span>
-          <div className="d-flex align-items-center gap-4">
-            <div className="text-end">
-              <div className="text-white fw-medium small mb-0">{user?.email}</div>
-              <div className="badge bg-white text-dark small" style={{ fontSize: "0.6rem", padding: "3px 8px" }}>
-                {role === "admin" ? "ADMINISTRATOR" : role === "hr" ? "HR MANAGER" : "EMPLOYEE"}
+              <div style={{ lineHeight: "1.15", fontSize: "1.05rem" }}>MCD Workforce Accountability</div>
+              <div style={{ lineHeight: "1.2", fontSize: "0.72rem", opacity: 0.8 }}>
+                Municipal Corporation of Delhi
               </div>
             </div>
-            <button className="btn btn-outline-light btn-sm px-3" onClick={handleLogout} style={{ borderRadius: "20px" }}>
-              Logout
+          </span>
+          <div className="d-flex align-items-center gap-3">
+            <div className="text-end">
+              <div className="text-white fw-medium small mb-0">{user?.email}</div>
+              <div className="badge bg-white text-dark fw-medium" style={{ fontSize: "0.68rem" }}>
+                {role === "admin" ? "Administrator" : role === "hr" ? "HR Manager" : "Employee"}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline-light btn-sm px-3 d-inline-flex align-items-center gap-2"
+              onClick={handleLogout}
+            >
+              <LogOut size={15} strokeWidth={1.75} />
+              <span>Sign out</span>
             </button>
           </div>
         </div>
       </nav>
 
-      {/* Desktop Navigation Bar (Secondary) */}
-      <div className="bg-white border-bottom shadow-sm sticky-top d-none d-md-block">
+      {/* Desktop Navigation Bar */}
+      <div className="bg-white border-bottom sticky-top d-none d-md-block">
         <div className="container px-4 py-2">
-          {/* Changed overflow-auto to allow dropdowns to spill over, or handle z-index carefully */}
-          <div className="d-flex flex-wrap gap-2">
+          <div className="d-flex flex-wrap gap-1 align-items-center">
             {tabs.map((tab) => (
               <NavItem key={tab.id} tab={tab} />
             ))}
@@ -437,37 +574,40 @@ function App() {
       </div>
 
       {/* Main Content */}
-      <div className="container px-3 px-md-4 py-3 py-md-5">
-        {renderPage()}
-      </div>
+      <div className="container px-3 px-md-4 py-3 py-md-4">{renderPage()}</div>
 
       {/* Footer */}
-      <footer className="text-center py-4 text-muted small mt-auto" style={{ borderTop: "1px solid rgba(0,0,0,0.05)" }}>
-        <p className="mb-0">© {new Date().getFullYear()} Municipal Corporation of Delhi. All rights reserved.</p>
+      <footer className="text-center py-4 text-muted small mt-auto border-top">
+        <p className="mb-0">© {new Date().getFullYear()} Municipal Corporation of Delhi</p>
       </footer>
 
-      {/* Mobile Bottom Bar (Simplified - top 4 items only as shortcuts) */}
-      <div className="fixed-bottom bg-white border-top shadow d-md-none" style={{ zIndex: 1000 }}>
-        <div className="d-flex justify-content-around py-2">
-          {tabs.slice(0, 4).map((tab) => (
-            /* Simplify mobile bottom bar to only show direct links, ignore groups for simplicity or show first child */
-            !tab.children ? (
+      {/* Mobile Bottom Bar */}
+      <div className="fixed-bottom d-md-none mcd-mobile-bottom-bar">
+        <div className="d-flex justify-content-around py-1">
+          {quickTabs.map((tab) => {
+            const TabIcon = tab.Icon;
+            const isActive = activeTab === tab.id;
+            return (
               <button
                 key={tab.id}
-                className="btn btn-link text-decoration-none flex-fill p-2"
+                type="button"
+                className="btn btn-link text-decoration-none flex-fill py-2 px-1"
                 onClick={() => switchTab(tab.id)}
                 style={{
-                  color: activeTab === tab.id ? THEME.primary : "#adb5bd",
-                  borderBottom: activeTab === tab.id ? `3px solid ${THEME.primary}` : "3px solid transparent"
+                  color: isActive ? THEME.primary : "#6b7280",
+                  borderTop: isActive ? `2px solid ${THEME.primary}` : "2px solid transparent",
+                  borderRadius: 0,
                 }}
               >
-                <div className="d-flex flex-column align-items-center">
-                  <span style={{ fontSize: "1.3rem" }}>{tab.icon}</span>
-                  <span style={{ fontSize: "0.65rem", marginTop: "2px" }}>{tab.label.split(" ")[0]}</span>
+                <div className="d-flex flex-column align-items-center gap-1">
+                  <TabIcon size={17} strokeWidth={1.75} />
+                  <span style={{ fontSize: "0.7rem", fontWeight: isActive ? 600 : 400 }}>
+                    {tab.label}
+                  </span>
                 </div>
               </button>
-            ) : null
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

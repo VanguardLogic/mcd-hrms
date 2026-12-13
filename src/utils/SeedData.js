@@ -66,7 +66,7 @@ const clearSystemData = async () => {
 };
 
 export const seedDatabase = async () => {
-    const confirm = window.confirm("⚠️ WARNING: This will RESET all system data (Assignments, Attendance, etc.) and create new demo data. \n\nOriginal 5 employees will be preserved. \n\nContinue?");
+    const confirm = window.confirm("WARNING: This will RESET all system data (Assignments, Attendance, etc.) and create new demo data.\n\nOriginal 5 employees will be preserved.\n\nContinue?");
     if (!confirm) return;
 
     try {
@@ -229,10 +229,10 @@ export const seedDatabase = async () => {
 
         await batch.commit();
         console.log("Seeding Complete!");
-        alert("✅ Dashboard Repopulated! \n\n- 20+ New Employees\n- 30 Days Attendance\n- Payroll & Performance Data\n- Deployments & Recruitment\n\nPlease REFRESH the page.");
+        alert("Dashboard repopulated with demo employees, attendance, payroll, performance, deployments, and recruitment data. Please refresh the page.");
 
     } catch (error) {
         console.error("Seed Error:", error);
-        alert("❌ Error Seeding Data: " + error.message);
+        alert("Error seeding data: " + error.message);
     }
 };
