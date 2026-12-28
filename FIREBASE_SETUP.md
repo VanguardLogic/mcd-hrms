@@ -1,3 +1,5 @@
+> **Archived / Legacy:** `mcd-hrms` now runs as a self-contained `localStorage` demo deployed via **GitHub Pages** (`.github/workflows/pages.yml`). No Firebase project is required, and the original `mcd-hrms` Firebase project has been retired.
+
 # My Firebase Setup (Step-by-Step)
 
 I already wrote the code for this, but you need to click a few buttons on the Firebase website to make it work.

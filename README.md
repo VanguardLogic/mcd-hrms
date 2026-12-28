@@ -2,13 +2,11 @@
   <img src="public/favicon.svg" width="72" height="72" alt="MCD HRMS" />
   <h1>MCD Workforce Accountability (HRMS)</h1>
   <p><strong>Role-based workforce management portal for the Municipal Corporation of Delhi.</strong></p>
-  <p>Built with React 18, Vite, Bootstrap 5, Lucide icons, Firebase Authentication, and Cloud Firestore.</p>
+  <p>Built with React 18, Vite, Bootstrap 5, Lucide icons, and a self-contained <code>localStorage</code> demo backend (no Firebase required).</p>
   <p>
-    <a href="https://mcd-hrms.web.app"><strong>Live Deployment</strong></a>
-    &nbsp;&middot;&nbsp;
     <a href="./PROJECT_DOCUMENTATION.md"><strong>Project Docs</strong></a>
     &nbsp;&middot;&nbsp;
-    <a href="./FIREBASE_SETUP.md"><strong>Firebase Setup</strong></a>
+    <a href="./FIREBASE_SETUP.md"><strong>Legacy Firebase Notes</strong></a>
   </p>
 </div>
 
@@ -18,7 +16,7 @@
 
 ```mermaid
 flowchart TD
-    AUTH[Firebase Auth Sign-In] --> ROLE{Firestore users role}
+    AUTH[Local Demo Sign-In] --> ROLE{localStorage users role}
     ROLE -->|admin| ADMIN[Full Console: Staff, Attendance, Tasks, Payroll, Performance, Leaves, Transfers, Grievances, Recruitment, Settings]
     ROLE -->|hr| HR[HR Console: Staff, Attendance, Recruitment, Performance, Requests, Self-Service]
     ROLE -->|employee| EMP[Self-Service: Attendance History, My Tasks, My Salary, Performance, Leave Requests, Transfers, Grievances]
@@ -26,7 +24,7 @@ flowchart TD
     PUBLIC --> COMPLAINT[Public Grievance Redressal]
 ```
 
-Access control is enforced in both the React router shell ([`src/App.jsx`](src/App.jsx)) and Firestore security rules ([`firestore.rules`](firestore.rules)). All persistence and authentication helpers live in [`src/backend.js`](src/backend.js) and [`src/firebase.js`](src/firebase.js).
+Access control and demo persistence run entirely in the browser ([`src/App.jsx`](src/App.jsx), [`src/backend.js`](src/backend.js), and [`src/firebase.js`](src/firebase.js) shim). No external database, API key, or Firebase project is required.
 
 ---
 
@@ -49,30 +47,22 @@ Use the pre-configured demo accounts to test each role:
 
 | Role | Name | Department | Emp ID | Email | Password |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Administrator** | Main Admin | Admin | `-` | `admin@mcd.in` | `12345678` |
+| **Administrator** | Admin User | Admin | `MCD000` | `admin@mcd.in` | `demo123` |
 | **HR Manager** | Sonia Sharma | HR | `MCD002` | `sonia@mcd.in` | `demo123` |
 | **Employee** | Raj Kumar | IT | `MCD001` | `raj@mcd.in` | `demo123` |
 | **Employee** | Amit Singh | Finance | `MCD003` | `amit@mcd.in` | `demo123` |
 | **Employee** | Priya Gupta | IT | `MCD004` | `priya@mcd.in` | `demo123` |
 | **Employee** | Vikram Patel | Admin | `MCD005` | `vikram@mcd.in` | `demo123` |
 
-When signed in as an administrator or HR manager, **Seed demo data** on the **Employees** page can populate demo accounts on a fresh Firebase project.
+When signed in as an administrator or HR manager, **Seed demo data** on the **Employees** page resets the local browser demo store cleanly.
 
 ---
 
-## Environment Variables
+## Deployment
 
-Copy `.env.example` to `.env` when connecting your own Firebase project (see [FIREBASE_SETUP.md](./FIREBASE_SETUP.md)):
+Hosted automatically via **GitHub Pages** ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)) on pushes to `main`. The legacy Firebase project (`mcd-hrms`) has been retired.
 
-| Variable | Description |
-| :--- | :--- |
-| `VITE_FIREBASE_API_KEY` | Firebase Web API key |
-| `VITE_FIREBASE_AUTH_DOMAIN` | Firebase Auth domain |
-| `VITE_FIREBASE_PROJECT_ID` | Firestore / Firebase project ID |
-| `VITE_FIREBASE_STORAGE_BUCKET` | Firebase storage bucket |
-| `VITE_FIREBASE_MESSAGING_SENDER_ID` | Cloud Messaging sender ID |
-| `VITE_FIREBASE_APP_ID` | Firebase Web App ID |
-| `VITE_FIREBASE_MEASUREMENT_ID` | Optional Analytics measurement ID |
+To enable Pages on a fork/repo: **Settings → Pages → Source: GitHub Actions**.
 
 ---
 
@@ -107,6 +97,7 @@ Open `http://localhost:5173` in your browser.
 
 ## CI & Automation
 
+- **GitHub Pages** ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)): Builds and publishes `dist/` automatically on pushes to `main`.
 - **Continuous Integration** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): Runs `npm ci`, `npm run lint`, and `npm run build` on pushes and pull requests to `main`.
 - **Maintenance** ([`.github/workflows/maintenance.yml`](.github/workflows/maintenance.yml)): Weekly build verification, `npm audit`, and stale issue/PR housekeeping.
 
