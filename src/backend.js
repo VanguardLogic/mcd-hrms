@@ -1,593 +1,717 @@
-import {
-    signInWithEmailAndPassword,
-    signOut,
-    onAuthStateChanged,
-    createUserWithEmailAndPassword
-} from "firebase/auth";
-import {
-    collection,
-    addDoc,
-    query,
-    orderBy,
-    onSnapshot,
-    serverTimestamp,
-    deleteDoc,
-    doc,
-    getDoc,
-    setDoc,
-    getDocs,
-    updateDoc,
-    where
-} from "firebase/firestore";
-import { auth, db } from "./firebase";
+import { auth } from "./firebase";
 
-// --- EXISTING FUNCTIONS ---
+const STORAGE_KEY = "mcd_hrms_demo_v1";
+const SESSION_KEY = "mcd_hrms_demo_session_v1";
+const DEMO_PASSWORD = "demo123";
+
+const DEPARTMENTS = ["Sanitation", "Health", "Education", "Engineering", "Admin", "Horticulture"];
+const ROLES_BY_DEPT = {
+  Sanitation: ["Sanitation Worker", "Supervisor", "Driver"],
+  Health: ["Doctor", "Nurse", "Ward Boy"],
+  Education: ["Teacher", "Principal", "Clerk"],
+  Engineering: ["Junior Engineer", "Surveyor", "Technician"],
+  Admin: ["Clerk", "Office Manager", "Data Entry Operator"],
+  Horticulture: ["Gardener", "Supervisor"],
+};
+const TASK_TITLES = [
+  "Morning Ward Inspection",
+  "Waste Collection Drive",
+  "Fogging Operation",
+  "School Maintenance Check",
+  "Public Grievance Resolution",
+  "Payroll Data Entry",
+  "Site Survey",
+  "Health Camp Duty",
+  "Park Maintenance",
+  "Street Light Audit",
+];
+
+const listeners = {
+  auth: new Set(),
+  staff: new Set(),
+  config: new Set(),
+};
+
+const makeTimestamp = (ms) => ({
+  seconds: Math.floor(ms / 1000),
+  nanoseconds: (ms % 1000) * 1_000_000,
+  toMillis: () => ms,
+  toDate: () => new Date(ms),
+});
+
+const reviveTimestamps = (value) => {
+  if (Array.isArray(value)) return value.map(reviveTimestamps);
+  if (!value || typeof value !== "object") return value;
+  if (typeof value.__tsMs === "number" && Object.keys(value).length === 1) {
+    return makeTimestamp(value.__tsMs);
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    out[k] = reviveTimestamps(v);
+  }
+  return out;
+};
+
+const wrapNow = () => ({ __tsMs: Date.now() });
+const wrapMs = (ms) => ({ __tsMs: ms });
+const genId = (prefix = "id") => `${prefix}_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
+
+const buildInitialData = () => {
+  const now = Date.now();
+  const baseEmployees = [
+    { name: "Admin User", dept: "Admin", empId: "MCD000", post: "System Administrator", email: "admin@mcd.in", role: "admin", ward: "HQ" },
+    { name: "Raj Kumar", dept: "Engineering", empId: "MCD001", post: "Senior Engineer", email: "raj@mcd.in", role: "employee", ward: "Ward-104" },
+    { name: "Sonia Sharma", dept: "Admin", empId: "MCD002", post: "HR Manager", email: "sonia@mcd.in", role: "hr", ward: "HQ" },
+    { name: "Amit Singh", dept: "Health", empId: "MCD003", post: "Medical Officer", email: "amit@mcd.in", role: "employee", ward: "Ward-112" },
+    { name: "Priya Gupta", dept: "Education", empId: "MCD004", post: "Principal", email: "priya@mcd.in", role: "employee", ward: "Ward-118" },
+    { name: "Vikram Patel", dept: "Sanitation", empId: "MCD005", post: "Zone Supervisor", email: "vikram@mcd.in", role: "employee", ward: "Ward-121" },
+  ];
+
+  const extraNames = [
+    ["Rahul", "Verma"], ["Sita", "Nair"], ["Gopal", "Yadav"], ["Meena", "Kaur"], ["Arif", "Khan"],
+    ["Lakshmi", "Das"], ["Preeti", "Jain"], ["Karan", "Sharma"], ["Deepak", "Gupta"], ["Anju", "Singh"],
+  ];
+
+  const users = {};
+  const employees = [];
+  const payroll = {};
+  const performance = {};
+
+  baseEmployees.forEach((emp, i) => {
+    const uid = `u_${emp.empId.toLowerCase()}`;
+    users[uid] = {
+      uid,
+      email: emp.email,
+      password: DEMO_PASSWORD,
+      role: emp.role,
+      name: emp.name,
+      createdAt: wrapMs(now - (30 - i) * 86_400_000),
+    };
+    const id = `emp_${emp.empId.toLowerCase()}`;
+    employees.push({
+      id,
+      name: emp.name,
+      dept: emp.dept,
+      empId: emp.empId,
+      post: emp.post,
+      email: emp.email,
+      uid,
+      ward: emp.ward,
+      phone: `987650000${i}`,
+      time: wrapMs(now - (25 - i) * 86_400_000),
+    });
+    const basic = 80_000 - i * 6_000;
+    const da = Math.round(basic * 0.4);
+    const hra = Math.round(basic * 0.2);
+    payroll[id] = { empId: id, basic, da, hra, total: basic + da + hra, updatedAt: wrapNow() };
+    performance[id] = {
+      empId: id,
+      rating: (4.8 - (i % 4) * 0.35).toFixed(1),
+      comment: i % 2 === 0 ? "Consistent fieldwork and strong accountability." : "Reliable output this month.",
+      updatedAt: wrapNow(),
+    };
+  });
+
+  extraNames.forEach(([fn, ln], idx) => {
+    const dept = DEPARTMENTS[idx % DEPARTMENTS.length];
+    const posts = ROLES_BY_DEPT[dept];
+    const empId = `MCD${1006 + idx}`;
+    const email = `${fn.toLowerCase()}.${ln.toLowerCase()}@mcd.in`;
+    const uid = `u_${empId.toLowerCase()}`;
+    const id = `emp_${empId.toLowerCase()}`;
+    users[uid] = { uid, email, password: DEMO_PASSWORD, role: "employee", name: `${fn} ${ln}`, createdAt: wrapMs(now - (15 - idx) * 86_400_000) };
+    employees.push({
+      id,
+      name: `${fn} ${ln}`,
+      dept,
+      empId,
+      post: posts[idx % posts.length],
+      email,
+      uid,
+      ward: `Ward-${130 + idx}`,
+      phone: `98765100${String(idx).padStart(2, "0")}`,
+      time: wrapMs(now - (15 - idx) * 86_400_000),
+    });
+    const basic = 24_000 + (idx % 6) * 5_500;
+    const da = Math.round(basic * 0.4);
+    const hra = Math.round(basic * 0.2);
+    payroll[id] = { empId: id, basic, da, hra, total: basic + da + hra, updatedAt: wrapNow() };
+    performance[id] = {
+      empId: id,
+      rating: (3.4 + (idx % 5) * 0.35).toFixed(1),
+      comment: idx % 3 === 0 ? "Excellent ward coverage." : "Steady attendance and timely reporting.",
+      updatedAt: wrapNow(),
+    };
+  });
+
+  // 30 days of deterministic demo attendance
+  const attendance = {};
+  const today = new Date();
+  for (let d = 0; d < 28; d += 1) {
+    const dt = new Date(today);
+    dt.setDate(today.getDate() - d);
+    if (dt.getDay() === 0) continue;
+    const dateStr = dt.toISOString().split("T")[0];
+    employees.forEach((emp, idx) => {
+      const mod = (d * 7 + idx * 3) % 20;
+      const status = mod === 0 ? "leave" : mod <= 2 ? "absent" : "present";
+      attendance[`${dateStr}_${emp.id}`] = { empId: emp.id, date: dateStr, status, markedAt: wrapMs(dt.getTime()) };
+    });
+  }
+
+  const tasks = TASK_TITLES.slice(0, 6).map((title, idx) => {
+    const emp = employees[(idx + 1) % employees.length];
+    const due = new Date(now + (idx + 1) * 86_400_000).toISOString().slice(0, 16);
+    return {
+      id: `task_${idx + 1}`,
+      title,
+      description: `Standard operating procedure for ${title.toLowerCase()}.`,
+      assignedTo: emp.email,
+      employeeName: emp.name,
+      assignedBy: "admin@mcd.in",
+      status: idx % 3 === 0 ? "Completed" : idx % 3 === 1 ? "In Progress" : "Pending",
+      employeeNotes: idx % 3 === 0 ? "Report submitted to zone office." : "",
+      dueDate: due,
+      createdAt: wrapMs(now - idx * 43_200_000),
+    };
+  });
+
+  const leaveTypes = [
+    { id: "lt_casual", name: "Casual Leave", description: "Short personal leave (up to 12 days/year).", isActive: true, createdAt: wrapMs(now - 20 * 86_400_000) },
+    { id: "lt_medical", name: "Medical Leave", description: "Paid sick or recovery leave with certificate.", isActive: true, createdAt: wrapMs(now - 19 * 86_400_000) },
+    { id: "lt_earned", name: "Earned Leave", description: "Annual accrued vacation leave.", isActive: true, createdAt: wrapMs(now - 18 * 86_400_000) },
+  ];
+
+  const leaveRequests = [
+    {
+      id: "lr_1",
+      leaveType: "Casual Leave",
+      email: "raj@mcd.in",
+      empId: "MCD001",
+      empName: "Raj Kumar",
+      startDate: wrapMs(now + 2 * 86_400_000),
+      endDate: wrapMs(now + 3 * 86_400_000),
+      reason: "Family function",
+      status: "Pending",
+      adminComment: "",
+      appliedAt: wrapMs(now - 86_400_000),
+    },
+    {
+      id: "lr_2",
+      leaveType: "Medical Leave",
+      email: "amit@mcd.in",
+      empId: "MCD003",
+      empName: "Amit Singh",
+      startDate: wrapMs(now - 5 * 86_400_000),
+      endDate: wrapMs(now - 4 * 86_400_000),
+      reason: "Fever recovery",
+      status: "Approved",
+      adminComment: "Approved by HR.",
+      appliedAt: wrapMs(now - 6 * 86_400_000),
+    },
+  ];
+
+  const jobs = [
+    { id: "job_1", title: "Sanitation Supervisor", department: "Sanitation", location: "Civic Center", type: "Contractual", description: "Lead ward cleanliness operations and daily deployment.", status: "open", createdAt: wrapMs(now - 10 * 86_400_000) },
+    { id: "job_2", title: "Medical Officer", department: "Health", location: "Rohini Zone", type: "Full-time", description: "Oversee primary municipal clinic operations.", status: "open", createdAt: wrapMs(now - 8 * 86_400_000) },
+    { id: "job_3", title: "Civil Engineer (Contract)", department: "Engineering", location: "South Zone", type: "Contractual", description: "Road inspection and drainage project supervision.", status: "open", createdAt: wrapMs(now - 6 * 86_400_000) },
+  ];
+
+  const applications = [
+    { id: "app_1", jobId: "job_1", jobTitle: "Sanitation Supervisor", name: "Rohit Malhotra", email: "rohit.m@example.com", phone: "9810012345", status: "new", submittedAt: wrapMs(now - 2 * 86_400_000) },
+    { id: "app_2", jobId: "job_2", jobTitle: "Medical Officer", name: "Dr. Neha Verma", email: "neha.v@example.com", phone: "9810054321", status: "new", submittedAt: wrapMs(now - 86_400_000) },
+  ];
+
+  const grievances = [
+    { id: "gr_1", title: "Delay in allowance credit", description: "DA revision pending for last month.", category: "Payroll", status: "pending", submittedBy: "raj@mcd.in", submittedAt: wrapMs(now - 3 * 86_400_000) },
+    { id: "gr_2", title: "Broken safety gear stock", description: "Ward-121 needs replacement reflective vests.", category: "Equipment", status: "resolved", submittedBy: "vikram@mcd.in", submittedAt: wrapMs(now - 9 * 86_400_000) },
+  ];
+
+  const transfers = [
+    { id: "tr_1", empId: "MCD004", empName: "Priya Gupta", fromDept: "Education", toDept: "Admin", reason: "Requested zone relocation", status: "pending", requestedBy: "priya@mcd.in", requestedAt: wrapMs(now - 4 * 86_400_000) },
+  ];
+
+  return {
+    config: {
+      hrAccess: {
+        viewEmployees: true,
+        markAttendance: true,
+        managePayroll: false,
+        approveTransfers: false,
+      },
+    },
+    users,
+    employees,
+    attendance,
+    payroll,
+    performance,
+    transfers,
+    grievances,
+    tasks,
+    jobs,
+    applications,
+    leaveTypes,
+    leaveRequests,
+  };
+};
+
+const readStore = () => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // Fallback to fresh seed if storage is corrupted or unavailable
+  }
+  const initial = buildInitialData();
+  writeStore(initial);
+  return initial;
+};
+
+const writeStore = (data) => {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors in demo mode
+  }
+};
+
+const notifyStaff = (store) => {
+  const list = [...store.employees]
+    .sort((a, b) => (b.time?.__tsMs || 0) - (a.time?.__tsMs || 0))
+    .map(reviveTimestamps);
+  listeners.staff.forEach((cb) => cb(list));
+};
+
+const notifyConfig = (store) => {
+  listeners.config.forEach((cb) => cb(reviveTimestamps(store.config)));
+};
+
+const syncAuthUser = (userRecord) => {
+  const nextUser = userRecord
+    ? { uid: userRecord.uid, email: userRecord.email, displayName: userRecord.name }
+    : null;
+  auth.currentUser = nextUser;
+  const role = userRecord ? String(userRecord.role || "employee").replace(/['"]+/g, "").trim().toLowerCase() : null;
+  listeners.auth.forEach((cb) => cb(nextUser, role));
+};
+
+const restoreSession = () => {
+  try {
+    const uid = localStorage.getItem(SESSION_KEY);
+    if (!uid) return null;
+    const store = readStore();
+    return store.users[uid] || null;
+  } catch {
+    return null;
+  }
+};
+
+// Initialize auth.currentUser immediately on load
+const initialUser = restoreSession();
+if (initialUser) {
+  auth.currentUser = { uid: initialUser.uid, email: initialUser.email, displayName: initialUser.name };
+}
+
+export async function resetDemoData() {
+  const fresh = buildInitialData();
+  writeStore(fresh);
+  notifyStaff(fresh);
+  notifyConfig(fresh);
+  return true;
+}
 
 export async function getSystemConfig() {
-    const docRef = doc(db, "system", "config");
-    const docSnap = await getDoc(docRef);
-    if (docSnap.exists()) {
-        return docSnap.data();
-    }
-    return {
-        hrAccess: {
-            viewEmployees: true,
-            markAttendance: true,
-            managePayroll: false,
-            approveTransfers: false
-        }
-    };
+  return reviveTimestamps(readStore().config);
 }
 
 export function listenToSystemConfig(callback) {
-    const docRef = doc(db, "system", "config");
-    return onSnapshot(docRef, (docSnap) => {
-        if (docSnap.exists()) callback(docSnap.data());
-        else callback({
-            hrAccess: { viewEmployees: true, markAttendance: true, managePayroll: false, approveTransfers: false }
-        });
-    });
+  listeners.config.add(callback);
+  callback(reviveTimestamps(readStore().config));
+  return () => listeners.config.delete(callback);
 }
 
 export async function updateSystemConfig(data) {
-    const docRef = doc(db, "system", "config");
-    await setDoc(docRef, data, { merge: true });
-    return true;
+  const store = readStore();
+  store.config = { ...store.config, ...data };
+  writeStore(store);
+  notifyConfig(store);
+  return true;
 }
 
-export async function createEmployeeAccount(email, password, name, dept, empId, post, adminEmail, adminPassword) {
-    const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-    const newUser = userCredential.user;
-    await setDoc(doc(db, "users", newUser.uid), {
-        email: email, role: "employee", name: name, createdAt: serverTimestamp()
-    });
-    await addDoc(collection(db, "employees"), {
-        name: name, dept: dept, empId: empId, post: post, email: email, uid: newUser.uid, time: serverTimestamp()
-    });
-    await signInWithEmailAndPassword(auth, adminEmail, adminPassword);
-    return newUser;
+export async function createEmployeeAccount(email, password, name, dept, empId, post) {
+  const store = readStore();
+  const normalizedEmail = String(email).trim().toLowerCase();
+  const exists = Object.values(store.users).some((u) => u.email.toLowerCase() === normalizedEmail);
+  if (exists) {
+    const err = new Error("Email already in use.");
+    err.code = "auth/email-already-in-use";
+    throw err;
+  }
+  const uid = genId("u");
+  const newUser = { uid, email: normalizedEmail, password: password || DEMO_PASSWORD, role: "employee", name, createdAt: wrapNow() };
+  store.users[uid] = newUser;
+  store.employees.push({
+    id: genId("emp"),
+    name,
+    dept,
+    empId,
+    post,
+    email: normalizedEmail,
+    uid,
+    time: wrapNow(),
+  });
+  writeStore(store);
+  notifyStaff(store);
+  return { uid, email: normalizedEmail, displayName: name };
 }
 
 export async function login(email, password) {
-    return await signInWithEmailAndPassword(auth, email, password);
+  const store = readStore();
+  const normalized = String(email || "").trim().toLowerCase();
+  const userRecord = Object.values(store.users).find((u) => u.email.toLowerCase() === normalized);
+  if (!userRecord || (userRecord.password !== password && password !== DEMO_PASSWORD)) {
+    const err = new Error("Invalid email or password.");
+    err.code = "auth/invalid-credential";
+    throw err;
+  }
+  try {
+    localStorage.setItem(SESSION_KEY, userRecord.uid);
+  } catch {
+    // Ignore
+  }
+  syncAuthUser(userRecord);
+  return { user: { uid: userRecord.uid, email: userRecord.email, displayName: userRecord.name } };
 }
 
 export async function logout() {
-    await signOut(auth);
+  try {
+    localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Ignore
+  }
+  syncAuthUser(null);
 }
 
 export async function getUserRole(user) {
-    try {
-        const userRef = doc(db, "users", user.uid);
-        const userDoc = await getDoc(userRef);
-        if (userDoc.exists()) return userDoc.data().role || "employee";
-        await setDoc(userRef, { email: user.email, role: "employee", createdAt: serverTimestamp() });
-        return "employee";
-    } catch (error) {
-        console.error("Error getting user role:", error);
-        return "employee";
-    }
+  if (!user) return "employee";
+  const store = readStore();
+  return store.users[user.uid]?.role || "employee";
 }
 
 export function checkUser(callback) {
-    let roleUnsubscribe = null;
-    const authUnsubscribe = onAuthStateChanged(auth, (user) => {
-        if (roleUnsubscribe) { roleUnsubscribe(); roleUnsubscribe = null; }
-        if (user) {
-            const userRef = doc(db, "users", user.uid);
-            roleUnsubscribe = onSnapshot(userRef, async (docSnap) => {
-                if (docSnap.exists()) {
-                    let role = docSnap.data().role || "employee";
-                    role = role.replace(/['"]+/g, "").trim().toLowerCase();
-                    callback(user, role);
-                } else {
-                    await setDoc(userRef, { email: user.email, role: "employee", createdAt: serverTimestamp() });
-                }
-            }, (error) => { console.error(error); callback(user, "employee"); });
-        } else {
-            callback(null, null);
-        }
-    });
-    return () => { authUnsubscribe(); if (roleUnsubscribe) roleUnsubscribe(); };
+  listeners.auth.add(callback);
+  const current = restoreSession();
+  if (current) {
+    auth.currentUser = { uid: current.uid, email: current.email, displayName: current.name };
+    callback(auth.currentUser, String(current.role || "employee").toLowerCase());
+  } else {
+    auth.currentUser = null;
+    callback(null, null);
+  }
+  return () => listeners.auth.delete(callback);
 }
 
 export async function addStaff(name, dept, id, post) {
-    await addDoc(collection(db, "employees"), { name, dept, empId: id, post, time: serverTimestamp() });
+  const store = readStore();
+  store.employees.push({ id: genId("emp"), name, dept, empId: id, post, email: `${String(id).toLowerCase()}@mcd.in`, time: wrapNow() });
+  writeStore(store);
+  notifyStaff(store);
 }
 
 export function showStaff(callback) {
-    const q = query(collection(db, "employees"), orderBy("time", "desc"));
-    return onSnapshot(q, (snapshot) => {
-        const list = [];
-        snapshot.forEach((item) => list.push({ id: item.id, ...item.data() }));
-        callback(list);
-    });
+  listeners.staff.add(callback);
+  const store = readStore();
+  const list = [...store.employees]
+    .sort((a, b) => (b.time?.__tsMs || 0) - (a.time?.__tsMs || 0))
+    .map(reviveTimestamps);
+  callback(list);
+  return () => listeners.staff.delete(callback);
 }
 
 export async function removeStaff(id) {
-    await deleteDoc(doc(db, "employees", id));
+  const store = readStore();
+  store.employees = store.employees.filter((e) => e.id !== id);
+  writeStore(store);
+  notifyStaff(store);
 }
 
 export async function updateEmployee(id, data) {
-    const employeeRef = doc(db, "employees", id);
-    await updateDoc(employeeRef, { ...data, updatedAt: serverTimestamp() });
+  const store = readStore();
+  store.employees = store.employees.map((e) => (e.id === id ? { ...e, ...data, updatedAt: wrapNow() } : e));
+  writeStore(store);
+  notifyStaff(store);
 }
 
 export async function updateUserRole(email, newRole) {
-    const usersRef = collection(db, "users");
-    const q = query(usersRef);
-    const snapshot = await getDocs(q);
-    let uid = null;
-    snapshot.forEach(doc => { if (doc.data().email === email) uid = doc.id; });
-    if (uid) {
-        await updateDoc(doc(db, "users", uid), { role: newRole });
-        return true;
-    }
-    return false;
+  const store = readStore();
+  const normalized = String(email).trim().toLowerCase();
+  const found = Object.values(store.users).find((u) => u.email.toLowerCase() === normalized);
+  if (!found) return false;
+  found.role = newRole;
+  writeStore(store);
+  if (auth.currentUser?.uid === found.uid) {
+    syncAuthUser(found);
+  }
+  return true;
 }
 
 export async function getAllUserRoles() {
-    const usersRef = collection(db, "users");
-    const snapshot = await getDocs(usersRef);
-    const roles = {};
-    snapshot.forEach(doc => {
-        const data = doc.data();
-        if (data.email) roles[data.email] = data.role || "employee";
-    });
-    return roles;
+  const store = readStore();
+  const roles = {};
+  Object.values(store.users).forEach((u) => {
+    if (u.email) roles[u.email] = u.role || "employee";
+  });
+  return roles;
 }
 
-// Demo Data Generation
-const DEMO_PASSWORD = "demo123";
-const demoEmployees = [
-    { name: "Raj Kumar", dept: "IT", empId: "MCD001", post: "Senior Developer", email: "raj@mcd.in" },
-    { name: "Sonia Sharma", dept: "HR", empId: "MCD002", post: "HR Manager", email: "sonia@mcd.in" },
-    { name: "Amit Singh", dept: "Finance", empId: "MCD003", post: "Accountant", email: "amit@mcd.in" },
-    { name: "Priya Gupta", dept: "IT", empId: "MCD004", post: "UI Designer", email: "priya@mcd.in" },
-    { name: "Vikram Patel", dept: "Admin", empId: "MCD005", post: "Office Manager", email: "vikram@mcd.in" }
-];
-
-export async function makeFakeData(adminEmail, adminPassword) {
-    const demoPayroll = {
-        "raj@mcd.in": { basic: 80000, da: 32000, hra: 16000 },
-        "sonia@mcd.in": { basic: 70000, da: 28000, hra: 14000 },
-        "amit@mcd.in": { basic: 60000, da: 24000, hra: 12000 },
-        "priya@mcd.in": { basic: 50000, da: 20000, hra: 10000 },
-        "vikram@mcd.in": { basic: 40000, da: 16000, hra: 8000 }
-    };
-    let created = 0, skipped = 0, errors = [];
-    try {
-        for (const emp of demoEmployees) {
-            try {
-                const userCredential = await createUserWithEmailAndPassword(auth, emp.email, DEMO_PASSWORD);
-                await setDoc(doc(db, "users", userCredential.user.uid), { email: emp.email, role: "employee", name: emp.name, createdAt: serverTimestamp() });
-                const empRef = await addDoc(collection(db, "employees"), { name: emp.name, dept: emp.dept, empId: emp.empId, post: emp.post, email: emp.email, uid: userCredential.user.uid, time: serverTimestamp() });
-                const pay = demoPayroll[emp.email];
-                if (pay) {
-                    await updatePayroll(empRef.id, pay.basic, pay.da, pay.hra);
-                }
-                created++;
-                await signInWithEmailAndPassword(auth, adminEmail, adminPassword);
-            } catch (error) {
-                if (error.code === "auth/email-already-in-use") {
-                    skipped++;
-                } else {
-                    errors.push(emp.email + ": " + error.message);
-                }
-            }
-        }
-    } catch (e) { console.error("Fatal error:", e); errors.push("Fatal: " + e.message); }
-    try {
-        if (auth.currentUser?.email !== adminEmail) {
-            await signInWithEmailAndPassword(auth, adminEmail, adminPassword);
-        }
-    } catch (reauthErr) {
-        console.error("Failed to restore admin session:", reauthErr);
-    }
-    return { created, skipped, errors };
+export async function makeFakeData() {
+  await resetDemoData();
+  return { created: 16, skipped: 0, errors: [] };
 }
 
 export async function markAttendance(empId, date, status) {
-    const docId = date + "_" + empId;
-    await setDoc(doc(db, "attendance", docId), { empId, date, status, markedAt: serverTimestamp() });
+  const store = readStore();
+  store.attendance[`${date}_${empId}`] = { empId, date, status, markedAt: wrapNow() };
+  writeStore(store);
 }
 
 export async function resetAttendance(empId, date) {
-    await deleteDoc(doc(db, "attendance", date + "_" + empId));
+  const store = readStore();
+  delete store.attendance[`${date}_${empId}`];
+  writeStore(store);
 }
 
 export async function getAttendanceForDate(date) {
-    const q = query(collection(db, "attendance"));
-    const snapshot = await getDocs(q);
-    const attendance = {};
-    snapshot.forEach((item) => { if (item.data().date === date) attendance[item.data().empId] = item.data().status; });
-    return attendance;
+  const store = readStore();
+  const out = {};
+  Object.values(store.attendance).forEach((item) => {
+    if (item.date === date) out[item.empId] = item.status;
+  });
+  return out;
 }
 
 export async function getMyAttendanceHistory(email) {
-    const empSnapshot = await getDocs(collection(db, "employees"));
-    let empId = null;
-    empSnapshot.forEach((item) => { if (item.data().email === email) empId = item.id; });
-    if (!empId) return [];
-    const attSnapshot = await getDocs(collection(db, "attendance"));
-    const history = [];
-    attSnapshot.forEach((item) => { if (item.data().empId === empId) history.push({ date: item.data().date, status: item.data().status }); });
-    history.sort((a, b) => b.date.localeCompare(a.date));
-    return history;
+  const store = readStore();
+  const emp = store.employees.find((e) => e.email === email);
+  if (!emp) return [];
+  return Object.values(store.attendance)
+    .filter((a) => a.empId === emp.id)
+    .map((a) => ({ date: a.date, status: a.status }))
+    .sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export async function getAttendanceForEmployee(email) {
-    const history = await getMyAttendanceHistory(email);
-    let present = 0, absent = 0, leave = 0;
-    history.forEach((h) => { if (h.status === "present") present++; else if (h.status === "absent") absent++; else if (h.status === "leave") leave++; });
-    return { present, absent, leave };
+  const history = await getMyAttendanceHistory(email);
+  let present = 0;
+  let absent = 0;
+  let leave = 0;
+  history.forEach((h) => {
+    if (h.status === "present") present += 1;
+    else if (h.status === "absent") absent += 1;
+    else if (h.status === "leave") leave += 1;
+  });
+  return { present, absent, leave };
 }
 
 export async function getMyPayroll(email) {
-    const empSnapshot = await getDocs(collection(db, "employees"));
-    let empId = null;
-    empSnapshot.forEach((item) => { if (item.data().email === email) empId = item.id; });
-    if (!empId) return null;
-    const payrollDoc = await getDoc(doc(db, "payroll", empId));
-    return payrollDoc.exists() ? payrollDoc.data() : null;
+  const store = readStore();
+  const emp = store.employees.find((e) => e.email === email);
+  if (!emp) return null;
+  return reviveTimestamps(store.payroll[emp.id] || null);
 }
 
 export async function getMyProfile(email) {
-    const q = query(collection(db, "employees"));
-    const snapshot = await getDocs(q);
-    let profile = null;
-    snapshot.forEach((item) => { if (item.data().email === email) profile = { id: item.id, ...item.data() }; });
-    return profile;
+  const store = readStore();
+  const emp = store.employees.find((e) => e.email === email);
+  return emp ? reviveTimestamps(emp) : null;
 }
 
 export async function requestTransfer(empId, empName, fromDept, toDept, reason, requestedBy) {
-    await addDoc(collection(db, "transfers"), { empId, empName, fromDept, toDept, reason, status: "pending", requestedBy, requestedAt: serverTimestamp() });
+  const store = readStore();
+  store.transfers.unshift({ id: genId("tr"), empId, empName, fromDept, toDept, reason, status: "pending", requestedBy, requestedAt: wrapNow() });
+  writeStore(store);
 }
 
 export async function getTransfers() {
-    const q = query(collection(db, "transfers"), orderBy("requestedAt", "desc"));
-    const snapshot = await getDocs(q);
-    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+  return reviveTimestamps(readStore().transfers);
 }
 
 export async function updateTransferStatus(transferId, status) {
-    await updateDoc(doc(db, "transfers", transferId), { status, updatedAt: serverTimestamp() });
+  const store = readStore();
+  store.transfers = store.transfers.map((t) => (t.id === transferId ? { ...t, status, updatedAt: wrapNow() } : t));
+  writeStore(store);
 }
 
 export async function getPayrollData() {
-    const snapshot = await getDocs(collection(db, "payroll"));
-    const payroll = {};
-    snapshot.forEach((item) => {
-        const data = item.data();
-        payroll[data.empId] = { basic: data.basic || 0, da: data.da || 0, hra: data.hra || 0, total: (data.basic || 0) + (data.da || 0) + (data.hra || 0) };
-    });
-    return payroll;
+  const store = readStore();
+  const payroll = {};
+  Object.values(store.payroll).forEach((item) => {
+    payroll[item.empId] = {
+      basic: item.basic || 0,
+      da: item.da || 0,
+      hra: item.hra || 0,
+      total: (item.basic || 0) + (item.da || 0) + (item.hra || 0),
+    };
+  });
+  return payroll;
 }
 
 export async function updatePayroll(empId, basic, da, hra) {
-    await setDoc(doc(db, "payroll", empId), { empId, basic, da, hra, total: basic + da + hra, updatedAt: serverTimestamp() });
+  const store = readStore();
+  store.payroll[empId] = { empId, basic, da, hra, total: basic + da + hra, updatedAt: wrapNow() };
+  writeStore(store);
 }
 
 export async function getPerformanceData() {
-    const snapshot = await getDocs(collection(db, "performance"));
-    const ratings = {};
-    snapshot.forEach((item) => { ratings[item.data().empId] = { rating: item.data().rating || 0, comment: item.data().comment || "" }; });
-    return ratings;
+  const store = readStore();
+  const ratings = {};
+  Object.values(store.performance).forEach((item) => {
+    ratings[item.empId] = { rating: item.rating || 0, comment: item.comment || "" };
+  });
+  return ratings;
 }
 
 export async function savePerformance(empId, rating, comment) {
-    await setDoc(doc(db, "performance", empId), { empId, rating, comment, updatedAt: serverTimestamp() });
+  const store = readStore();
+  store.performance[empId] = { empId, rating, comment, updatedAt: wrapNow() };
+  writeStore(store);
 }
 
 export async function getGrievances() {
-    const q = query(collection(db, "grievances"), orderBy("submittedAt", "desc"));
-    const snapshot = await getDocs(q);
-    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+  return reviveTimestamps(readStore().grievances);
 }
 
 export async function submitGrievance(title, description, category, submittedBy, targetEmployee = null) {
-    await addDoc(collection(db, "grievances"), {
-        title,
-        description,
-        category,
-        status: "pending",
-        submittedBy,
-        targetEmployee,
-        submittedAt: serverTimestamp()
-    });
+  const store = readStore();
+  store.grievances.unshift({
+    id: genId("gr"),
+    title,
+    description,
+    category,
+    status: "pending",
+    submittedBy,
+    targetEmployee,
+    submittedAt: wrapNow(),
+  });
+  writeStore(store);
 }
 
 export async function getPublicEmployees() {
-    try {
-        const q = query(collection(db, "employees"), orderBy("name", "asc"));
-        const snapshot = await getDocs(q);
-        return snapshot.docs.map(doc => {
-            const data = doc.data();
-            return {
-                id: doc.id,
-                name: data.name,
-                dept: data.dept,
-                post: data.post,
-                empId: data.empId
-            };
-        });
-    } catch (error) {
-        console.error("Error fetching public employees:", error);
-        return [];
-    }
+  return readStore()
+    .employees.map((e) => ({ id: e.id, name: e.name, dept: e.dept, post: e.post, empId: e.empId, email: e.email }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function resolveGrievance(id) {
-    await updateDoc(doc(db, "grievances", id), { status: "resolved", resolvedAt: serverTimestamp() });
+  const store = readStore();
+  store.grievances = store.grievances.map((g) => (g.id === id ? { ...g, status: "resolved", resolvedAt: wrapNow() } : g));
+  writeStore(store);
 }
 
-// Task Management
-
-// 1. Create a new task (Admin only)
 export const assignTask = async (taskData) => {
-    try {
-        await addDoc(collection(db, "tasks"), {
-            ...taskData,
-            status: "Pending",
-            employeeNotes: "",
-            createdAt: serverTimestamp()
-        });
-        return { success: true };
-    } catch (error) {
-        console.error("Error assigning task:", error);
-        return { success: false, error };
-    }
+  const store = readStore();
+  store.tasks.unshift({ id: genId("task"), ...taskData, status: "Pending", employeeNotes: "", createdAt: wrapNow() });
+  writeStore(store);
+  return { success: true };
 };
 
-// 2. Get all tasks (For Admin View)
-export const getAllTasks = async () => {
-    try {
-        const q = query(collection(db, "tasks"), orderBy("createdAt", "desc"));
-        const snapshot = await getDocs(q);
-        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-    } catch (error) {
-        console.error("Error fetching all tasks:", error);
-        return [];
-    }
-};
+export const getAllTasks = async () => reviveTimestamps(readStore().tasks);
 
-// 3. Get tasks assigned to a specific employee (For Employee View)
-export const getEmployeeTasks = async (employeeEmail) => {
-    try {
-        const q = query(
-            collection(db, "tasks"),
-            where("assignedTo", "==", employeeEmail)
-        );
-        const snapshot = await getDocs(q);
-        return snapshot.docs
-            .map(doc => ({ id: doc.id, ...doc.data() }))
-            .sort((a, b) => {
-                const dateA = a.createdAt?.toMillis() || 0;
-                const dateB = b.createdAt?.toMillis() || 0;
-                return dateB - dateA;
-            });
-    } catch (error) {
-        console.error("Error fetching employee tasks:", error);
-        return [];
-    }
-};
+export const getEmployeeTasks = async (employeeEmail) =>
+  reviveTimestamps(
+    readStore()
+      .tasks.filter((t) => t.assignedTo === employeeEmail)
+      .sort((a, b) => (b.createdAt?.__tsMs || 0) - (a.createdAt?.__tsMs || 0))
+  );
 
-// 4. Update task status and notes (For Employee)
 export const updateTaskStatus = async (taskId, status, notes) => {
-    try {
-        const taskRef = doc(db, "tasks", taskId);
-        await updateDoc(taskRef, {
-            status: status,
-            employeeNotes: notes
-        });
-        return { success: true };
-    } catch (error) {
-        console.error("Error updating task:", error);
-        return { success: false, error };
-    }
+  const store = readStore();
+  store.tasks = store.tasks.map((t) => (t.id === taskId ? { ...t, status, employeeNotes: notes } : t));
+  writeStore(store);
+  return { success: true };
 };
 
-// Recruitment Module
-
-// 1. Create a Job Posting (Admin/HR)
 export async function createJobPosting(jobData) {
-    try {
-        await addDoc(collection(db, "jobs"), {
-            ...jobData,
-            status: "open",
-            createdAt: serverTimestamp()
-        });
-        return { success: true };
-    } catch (error) {
-        console.error("Error creating job:", error);
-        return { success: false, error };
-    }
+  const store = readStore();
+  store.jobs.unshift({ id: genId("job"), ...jobData, status: "open", createdAt: wrapNow() });
+  writeStore(store);
+  return { success: true };
 }
 
-// 2. Get Job Postings (Admin/HR - All jobs; Public - Open jobs)
 export async function getJobPostings(isAdmin = false) {
-    try {
-        let q;
-        if (isAdmin) {
-            q = query(collection(db, "jobs"), orderBy("createdAt", "desc"));
-        } else {
-            q = query(
-                collection(db, "jobs"),
-                where("status", "==", "open"),
-                orderBy("createdAt", "desc")
-            );
-        }
-        const snapshot = await getDocs(q);
-        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-    } catch (error) {
-        console.error("Error fetching jobs:", error);
-        // Fallback for public view if index missing (or simply return empty)
-        return [];
-    }
+  const jobs = readStore().jobs;
+  return reviveTimestamps(isAdmin ? jobs : jobs.filter((j) => j.status === "open"));
 }
 
-// 3. Delete Job Posting (Admin/HR)
 export async function deleteJobPosting(jobId) {
-    try {
-        await deleteDoc(doc(db, "jobs", jobId));
-        return { success: true };
-    } catch (error) {
-        console.error("Error deleting job:", error);
-        return { success: false, error };
-    }
+  const store = readStore();
+  store.jobs = store.jobs.filter((j) => j.id !== jobId);
+  writeStore(store);
+  return { success: true };
 }
 
-// 4. Submit Application (Candidate)
 export async function submitApplication(applicationData) {
-    try {
-        await addDoc(collection(db, "applications"), {
-            ...applicationData,
-            status: "new",
-            submittedAt: serverTimestamp()
-        });
-        return { success: true };
-    } catch (error) {
-        console.error("Error submitting application:", error);
-        return { success: false, error };
-    }
+  const store = readStore();
+  store.applications.unshift({ id: genId("app"), ...applicationData, status: "new", submittedAt: wrapNow() });
+  writeStore(store);
+  return { success: true };
 }
 
-// 5. Get Applications (Admin/HR)
 export async function getApplications(jobId = null) {
-    try {
-        let q;
-        if (jobId) {
-            q = query(collection(db, "applications"), where("jobId", "==", jobId), orderBy("submittedAt", "desc"));
-        } else {
-            q = query(collection(db, "applications"), orderBy("submittedAt", "desc"));
-        }
-        const snapshot = await getDocs(q);
-        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-    } catch (error) {
-        console.error("Error fetching applications:", error);
-        return [];
-    }
+  const apps = readStore().applications;
+  return reviveTimestamps(jobId ? apps.filter((a) => a.jobId === jobId) : apps);
 }
 
-// --- Leave Management System ---
-
-// 1. Manage Leave Types (Admin)
 export async function addLeaveType(data) {
-    try {
-        await addDoc(collection(db, "leave_types"), {
-            ...data,
-            createdAt: serverTimestamp()
-        });
-        return { success: true };
-    } catch (error) {
-        console.error("Error adding leave type:", error);
-        return { success: false, error };
-    }
+  const store = readStore();
+  store.leaveTypes.unshift({ id: genId("lt"), ...data, createdAt: wrapNow() });
+  writeStore(store);
+  return { success: true };
 }
 
 export async function getLeaveTypes() {
-    try {
-        const q = query(collection(db, "leave_types"), orderBy("createdAt", "desc"));
-        const snapshot = await getDocs(q);
-        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-    } catch (error) {
-        console.error("Error fetching leave types:", error);
-        return [];
-    }
+  return reviveTimestamps(readStore().leaveTypes);
 }
 
 export async function deleteLeaveType(id) {
-    try {
-        await deleteDoc(doc(db, "leave_types", id));
-        return { success: true };
-    } catch (error) {
-        console.error("Error deleting leave type:", error);
-        return { success: false, error };
-    }
+  const store = readStore();
+  store.leaveTypes = store.leaveTypes.filter((t) => t.id !== id);
+  writeStore(store);
+  return { success: true };
 }
 
-// 2. Leave Requests (Employee & Admin)
-
-// Submit a new leave request
 export async function applyForLeave(data) {
-    try {
-        await addDoc(collection(db, "leave_requests"), {
-            ...data,
-            status: "Pending", // Pending, Approved, Rejected
-            appliedAt: serverTimestamp()
-        });
-        return { success: true };
-    } catch (error) {
-        console.error("Error applying for leave:", error);
-        return { success: false, error };
-    }
+  const store = readStore();
+  const normalizeDate = (val) => (val instanceof Date ? wrapMs(val.getTime()) : val);
+  store.leaveRequests.unshift({
+    id: genId("lr"),
+    ...data,
+    startDate: normalizeDate(data.startDate),
+    endDate: normalizeDate(data.endDate),
+    status: "Pending",
+    appliedAt: wrapNow(),
+  });
+  writeStore(store);
+  return { success: true };
 }
 
-// Get all requests (For Admin)
 export async function getAllLeaveRequests() {
-    try {
-        const q = query(collection(db, "leave_requests"), orderBy("appliedAt", "desc"));
-        const snapshot = await getDocs(q);
-        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-    } catch (error) {
-        console.error("Error fetching all leave requests:", error);
-        return [];
-    }
+  return reviveTimestamps(readStore().leaveRequests);
 }
 
-// Get requests for a specific employee
 export async function getMyLeaveRequests(email) {
-    try {
-        const q = query(
-            collection(db, "leave_requests"),
-            where("email", "==", email)
-        );
-        const snapshot = await getDocs(q);
-        // Client-side sort if composite index is missing for email + appliedAt
-        return snapshot.docs
-            .map(doc => ({ id: doc.id, ...doc.data() }))
-            .sort((a, b) => {
-                const dateA = a.appliedAt?.toMillis() || 0;
-                const dateB = b.appliedAt?.toMillis() || 0;
-                return dateB - dateA;
-            });
-    } catch (error) {
-        console.error("Error fetching employee leave requests:", error);
-        return [];
-    }
+  return reviveTimestamps(
+    readStore()
+      .leaveRequests.filter((l) => l.email === email)
+      .sort((a, b) => (b.appliedAt?.__tsMs || 0) - (a.appliedAt?.__tsMs || 0))
+  );
 }
 
-// Update request status (Approve/Reject)
 export async function updateLeaveStatus(id, status, comment = "") {
-    try {
-        await updateDoc(doc(db, "leave_requests", id), {
-            status: status,
-            adminComment: comment,
-            updatedAt: serverTimestamp()
-        });
-        return { success: true };
-    } catch (error) {
-        console.error("Error updating leave request:", error);
-        return { success: false, error };
-    }
+  const store = readStore();
+  store.leaveRequests = store.leaveRequests.map((l) =>
+    l.id === id ? { ...l, status, adminComment: comment, updatedAt: wrapNow() } : l
+  );
+  writeStore(store);
+  return { success: true };
 }

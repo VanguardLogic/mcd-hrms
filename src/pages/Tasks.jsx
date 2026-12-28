@@ -1,8 +1,6 @@
 import { useState, useEffect } from "react";
 import { ClipboardList, Clock, CheckCircle2, Users, Plus } from "lucide-react";
-import { assignTask, getAllTasks, getEmployeeTasks, updateTaskStatus } from "../backend";
-import { collection, getDocs } from "firebase/firestore";
-import { db } from "../firebase";
+import { assignTask, getAllTasks, getEmployeeTasks, getPublicEmployees, updateTaskStatus } from "../backend";
 
 const Tasks = ({ user, role }) => {
   const [loading, setLoading] = useState(true);
@@ -35,8 +33,7 @@ const Tasks = ({ user, role }) => {
         if (isAdmin) {
           const taskList = await getAllTasks();
           setTasks(taskList);
-          const empSnapshot = await getDocs(collection(db, "employees"));
-          setEmployees(empSnapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+          setEmployees(await getPublicEmployees());
         } else {
           const myTasks = await getEmployeeTasks(user.email);
           setTasks(myTasks);

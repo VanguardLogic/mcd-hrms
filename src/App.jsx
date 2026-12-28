@@ -290,6 +290,9 @@ function App() {
             >
               Sign in
             </button>
+            <p className="text-muted text-center small mt-3 mb-0">
+              Demo login: <code>admin@mcd.in</code>, <code>sonia@mcd.in</code> (HR), or <code>raj@mcd.in</code> (password: <code>demo123</code>)
+            </p>
             <div className="d-flex flex-column align-items-center gap-2 mt-3 pt-3 border-top">
               <button
                 type="button"
